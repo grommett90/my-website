@@ -1,0 +1,50 @@
+name: Update site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 18 * * *' # early morning in eastern Australia
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Gather the site files
+        run: |
+          mkdir _site
+          cp -r index.html CNAME fonts photos _site/
+      - name: Get game hours from Steam
+        env:
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
+          STEAM_ID: ${{ secrets.STEAM_ID }}
+          STEAM_HIDE: ${{ secrets.STEAM_HIDE }}
+        run: node scripts/steam.mjs _site/games.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
